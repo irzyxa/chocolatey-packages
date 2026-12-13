@@ -1,6 +1,6 @@
 ﻿$packageName = 'volume2.portable'
-$url = 'https://github.com/irzyxa/Volume2/releases/download/26.2.0.746/Volume2_26_0_0_476_x64.zip'
-$checkSum = '9feb2b53c2efbb73e6547efc8951bcd11c1c75d0df9182fcf59b75f47091564b'
+$url = 'https://github.com/irzyxa/Volume2/releases/download/26.3.0.480/Volume2_26_3_0_480_x64.zip'
+$checkSum = 'b5693d423ef58e9123d77585b62d5362a199e2cb8411d860fea68e6adae66bc1'
 
 try {
   $installDir = Join-Path $env:USERPROFILE "AppData\Roaming"
