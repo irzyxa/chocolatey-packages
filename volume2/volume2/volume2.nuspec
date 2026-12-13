@@ -5,7 +5,7 @@
     <!-- Read this before publishing packages to chocolatey.org: https://github.com/chocolatey/chocolatey/wiki/CreatePackages -->
     <id>volume2</id>
     <title>Volume²</title>
-    <version>26.2.0.476</version>
+    <version>26.3.0.480</version>
     <authors>Alexandr Irza</authors>
     <owners>Alexandr Irza</owners>
     <summary>Volume² - advanced Windows volume control</summary>
@@ -20,7 +20,7 @@
     <docsUrl>https://github.com/irzyxa/Volume2/wiki</docsUrl>
     <bugTrackerUrl>https://github.com/irzyxa/Volume2/issues</bugTrackerUrl>
     <dependencies>
-      <dependency id="volume2.install" version="26.2.0.476" />
+      <dependency id="volume2.install" version="26.3.0.480" />
     </dependencies>
     <releaseNotes>https://github.com/irzyxa/Volume2/blob/master/History.txt</releaseNotes>
   </metadata>
