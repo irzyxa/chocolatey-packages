@@ -1,15 +1,16 @@
 $packageName = "volume2.install"
 $installerType = 'EXE'
-$silentArgs = '/SILENT'
+$silentArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 $validExitCodes = @(0,1)
 
-$is64bit = Get-ProcessorBits 64
-
-if ($is64bit) {
-  $appDir = "${Env:ProgramFiles(x86)}\Volume2\unins000.exe"
-} else {
-  $appDir = "${Env:ProgramFiles}\Volume2\unins000.exe"
+# The Inno Setup uninstall entry, so a custom install folder works too
+$uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7BB144BD-8351-4D99-A2C0-D1755C69BAD1}_is1'
+$appDir = (Get-ItemProperty $uninstallKey -ErrorAction SilentlyContinue).UninstallString
+if (-not $appDir) {
+  Write-Warning "Volume2 is not installed; nothing to uninstall."
+  return
 }
+$appDir = $appDir.Trim('"')
 
 try {
   Uninstall-ChocolateyPackage $packageName "$installerType" "$silentArgs" "$appDir" -validExitCodes $validExitCodes
