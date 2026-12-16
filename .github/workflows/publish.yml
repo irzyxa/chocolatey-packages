@@ -1,0 +1,122 @@
+name: Update and Publish Chocolatey Packages
+
+on:
+  repository_dispatch:
+    types: [volume2-release]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag from irzyxa/Volume2 (e.g. 26.3.0.480)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout irzyxa/chocolatey-packages
+        uses: actions/checkout@v4
+
+      - name: Fetch release assets and compute SHA256
+        id: release
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            "${{ github.event.inputs.tag }}"
+          } else {
+            "${{ github.event.client_payload.tag }}"
+          }
+
+          $version = $tag.TrimStart('v')
+          $verUnderscore = $version -replace '\.', '_'
+
+          # Query GitHub Release API for exact asset URLs
+          $apiUrl = "https://api.github.com/repos/irzyxa/Volume2/releases/tags/$tag"
+          $rel = Invoke-RestMethod -Uri $apiUrl -Headers @{ "User-Agent" = "GitHub-Actions" }
+
+          $setupAsset = $rel.assets | Where-Object { $_.name -match "^Setup_Volume2_.*_x64\.zip$" } | Select-Object -First 1
+          $portableAsset = $rel.assets | Where-Object { $_.name -match "^Volume2_.*_x64\.zip$" -and $_.name -notmatch "^Setup_" } | Select-Object -First 1
+
+          if (-not $setupAsset) { throw "Setup ZIP asset not found in release $tag" }
+
+          $setupFile = Join-Path $env:TEMP $setupAsset.name
+          Invoke-WebRequest -Uri $setupAsset.browser_download_url -OutFile $setupFile -UseBasicParsing
+          $setupSha = (Get-FileHash -Path $setupFile -Algorithm SHA256).Hash.ToLower()
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup_url=$($setupAsset.browser_download_url)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup_sha=$setupSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+          if ($portableAsset) {
+            $portFile = Join-Path $env:TEMP $portableAsset.name
+            Invoke-WebRequest -Uri $portableAsset.browser_download_url -OutFile $portFile -UseBasicParsing
+            $portSha = (Get-FileHash -Path $portFile -Algorithm SHA256).Hash.ToLower()
+            "portable_url=$($portableAsset.browser_download_url)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "portable_sha=$portSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Update .nuspec and chocolateyinstall.ps1 files
+        shell: pwsh
+        run: |
+          $version     = "${{ steps.release.outputs.version }}"
+          $setupUrl    = "${{ steps.release.outputs.setup_url }}"
+          $setupSha    = "${{ steps.release.outputs.setup_sha }}"
+          $portableUrl = "${{ steps.release.outputs.portable_url }}"
+          $portableSha = "${{ steps.release.outputs.portable_sha }}"
+
+          # Update version (and dependency versions) in all .nuspec files
+          Get-ChildItem -Recurse -Filter "*.nuspec" | ForEach-Object {
+            [xml]$xml = Get-Content $_.FullName -Raw
+            $xml.package.metadata.version = $version
+            if ($xml.package.metadata.dependencies) {
+              foreach ($dep in $xml.package.metadata.dependencies.dependency) {
+                if ($dep.id -like "volume2*") {
+                  $dep.version = "[$version]"
+                }
+              }
+            }
+            $xml.Save($_.FullName)
+          }
+
+          # Update URL and checksum in chocolateyinstall.ps1 files
+          Get-ChildItem -Recurse -Filter "chocolateyinstall.ps1" | ForEach-Object {
+            $script = Get-Content $_.FullName -Raw
+            $isPortable = $_.FullName -match "portable"
+
+            $targetUrl = if ($isPortable -and $portableUrl) { $portableUrl } else { $setupUrl }
+            $targetSha = if ($isPortable -and $portableSha) { $portableSha } else { $setupSha }
+
+            $script = $script -replace "(url64(?:bit)?\s*=\s*['`"])[^'`"]+(['`"])", "`${1}$targetUrl`${2}"
+            $script = $script -replace "(url\s*=\s*['`"])[^'`"]+(['`"])", "`${1}$targetUrl`${2}"
+            $script = $script -replace "(checksum64\s*=\s*['`"])[a-fA-F0-9]{64}(['`"])", "`${1}$targetSha`${2}"
+            $script = $script -replace "(checksum\s*=\s*['`"])[a-fA-F0-9]{64}(['`"])", "`${1}$targetSha`${2}"
+
+            Set-Content -Path $_.FullName -Value $script -NoNewline
+          }
+
+      - name: Commit updated package manifests
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if (git status --porcelain) {
+            git commit -m "chore: update Volume2 packages to ${{ steps.release.outputs.version }}"
+            git push
+          }
+
+      - name: Pack and push to Chocolatey
+        shell: pwsh
+        env:
+          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Get-ChildItem -Recurse -Filter "*.nuspec" | ForEach-Object {
+            choco pack $_.FullName --outputdirectory dist
+          }
+          Get-ChildItem -Path dist -Filter "*.nupkg" | ForEach-Object {
+            choco push $_.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
+          }
