@@ -1,7 +1,7 @@
-﻿$packageName = 'volume2.install' 
+$packageName = 'volume2.install' 
 $installerType = 'EXE'
-$url = 'https://github.com/irzyxa/Volume2/releases/download/26.3.0.480/Setup_Volume2_26_3_0_480_x64.zip'
-$checkSum = 'b534f781b507bce9bfe752b02dbef7d508320ed1bff292b49666b6c1b79b9e83'
+$url = 'https://github.com/irzyxa/Volume2/releases/download/26.4.0.484/Setup_Volume2_26_4_0_484_x64.zip'
+$checkSum = 'b8bde2c9315ca806b2b5b41a905b94a8a5cff3f7ec0f23e4e2c25393115aa725'
 $silentArgs = '/silent RunProgramSettings_off'
 $validExitCodes = @(0,1)
 $tepmZip = Join-Path $env:TEMP "Setup_Volume2_26_3_0_480_x64.zip"
